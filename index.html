@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Serverless URL Shortener — Shorten long URLs into clean, shareable links powered by AWS.">
+    <title>Snip — Serverless URL Shortener</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* =============================================
+           DESIGN TOKENS
+           ============================================= */
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-card: rgba(255, 255, 255, 0.04);
+            --bg-card-hover: rgba(255, 255, 255, 0.06);
+            --border-subtle: rgba(255, 255, 255, 0.06);
+            --border-accent: rgba(124, 58, 237, 0.4);
+
+            --text-primary: #f0f0f5;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+
+            --accent-gradient: linear-gradient(135deg, #7c3aed, #a855f7, #ec4899);
+            --accent-solid: #a855f7;
+            --accent-hover: #c084fc;
+
+            --success-bg: rgba(16, 185, 129, 0.1);
+            --success-border: rgba(16, 185, 129, 0.3);
+            --success-text: #34d399;
+
+            --error-bg: rgba(239, 68, 68, 0.1);
+            --error-border: rgba(239, 68, 68, 0.3);
+            --error-text: #f87171;
+
+            --radius-sm: 8px;
+            --radius-md: 14px;
+            --radius-lg: 20px;
+            --radius-xl: 28px;
+
+            --shadow-glow: 0 0 60px rgba(168, 85, 247, 0.15);
+            --shadow-card: 0 4px 30px rgba(0, 0, 0, 0.4);
+
+            --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            --transition-smooth: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* =============================================
+           RESET & BASE
+           ============================================= */
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            font-size: 16px;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Animated gradient background orbs */
+        body::before,
+        body::after {
+            content: '';
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.35;
+            z-index: 0;
+            pointer-events: none;
+        }
+        body::before {
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, #7c3aed 0%, transparent 70%);
+            top: -150px;
+            left: -100px;
+            animation: float-orb 18s ease-in-out infinite alternate;
+        }
+        body::after {
+            width: 450px;
+            height: 450px;
+            background: radial-gradient(circle, #ec4899 0%, transparent 70%);
+            bottom: -120px;
+            right: -80px;
+            animation: float-orb 22s ease-in-out infinite alternate-reverse;
+        }
+
+        @keyframes float-orb {
+            0%   { transform: translate(0, 0) scale(1); }
+            50%  { transform: translate(60px, -40px) scale(1.15); }
+            100% { transform: translate(-30px, 30px) scale(0.95); }
+        }
+
+        /* =============================================
+           MAIN CONTAINER
+           ============================================= */
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 560px;
+            padding: 1.25rem;
+        }
+
+        /* =============================================
+           BRANDING
+           ============================================= */
+        .brand {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .brand-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            border-radius: var(--radius-md);
+            background: var(--accent-gradient);
+            margin-bottom: 1.25rem;
+            font-size: 1.75rem;
+            box-shadow: 0 0 40px rgba(168, 85, 247, 0.3);
+            animation: pulse-icon 3s ease-in-out infinite;
+        }
+
+        @keyframes pulse-icon {
+            0%, 100% { box-shadow: 0 0 40px rgba(168, 85, 247, 0.3); }
+            50%      { box-shadow: 0 0 60px rgba(168, 85, 247, 0.5); }
+        }
+
+        .brand h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .brand p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            margin-top: 0.5rem;
+            font-weight: 400;
+        }
+
+        /* =============================================
+           CARD
+           ============================================= */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 2rem;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            box-shadow: var(--shadow-card);
+            transition: border-color var(--transition-smooth);
+        }
+
+        .card:hover {
+            border-color: var(--border-accent);
+        }
+
+        /* =============================================
+           INPUT GROUP
+           ============================================= */
+        .input-group {
+            display: flex;
+            gap: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .input-wrapper .icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            font-size: 1rem;
+            pointer-events: none;
+            transition: color var(--transition-fast);
+        }
+
+        input[type="url"] {
+            width: 100%;
+            padding: 0.875rem 1rem 0.875rem 2.75rem;
+            font-size: 0.9rem;
+            font-family: inherit;
+            color: var(--text-primary);
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            outline: none;
+            transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+        }
+
+        input[type="url"]::placeholder {
+            color: var(--text-muted);
+        }
+
+        input[type="url"]:focus {
+            border-color: var(--accent-solid);
+            box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.15);
+        }
+
+        input[type="url"]:focus ~ .icon {
+            color: var(--accent-solid);
+        }
+
+        /* =============================================
+           BUTTON
+           ============================================= */
+        .btn-shorten {
+            flex-shrink: 0;
+            padding: 0.875rem 1.5rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            font-family: inherit;
+            color: #fff;
+            background: var(--accent-gradient);
+            border: none;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: transform var(--transition-fast), box-shadow var(--transition-fast), opacity var(--transition-fast);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-shorten::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity var(--transition-fast);
+        }
+
+        .btn-shorten:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 30px rgba(168, 85, 247, 0.35);
+        }
+
+        .btn-shorten:hover::after {
+            opacity: 1;
+        }
+
+        .btn-shorten:active {
+            transform: translateY(0);
+        }
+
+        .btn-shorten:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Spinner inside button */
+        .btn-shorten .spinner {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        .btn-shorten.loading .btn-text { display: none; }
+        .btn-shorten.loading .spinner  { display: inline-block; }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* =============================================
+           RESULT & ERROR BOXES
+           ============================================= */
+        .result-box, .error-box {
+            margin-top: 1.25rem;
+            padding: 1rem 1.25rem;
+            border-radius: var(--radius-md);
+            font-size: 0.875rem;
+            display: none;
+            animation: slide-up 0.35s ease-out;
+        }
+
+        @keyframes slide-up {
+            from { opacity: 0; transform: translateY(8px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-box {
+            background: var(--success-bg);
+            border: 1px solid var(--success-border);
+        }
+
+        .result-box .label {
+            color: var(--text-secondary);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .result-box .url-row {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .result-box a {
+            color: var(--success-text);
+            text-decoration: none;
+            word-break: break-all;
+            font-weight: 500;
+            flex: 1;
+            transition: color var(--transition-fast);
+        }
+
+        .result-box a:hover {
+            color: #6ee7b7;
+        }
+
+        .btn-copy {
+            flex-shrink: 0;
+            padding: 0.4rem 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            font-family: inherit;
+            color: var(--success-text);
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid var(--success-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+
+        .btn-copy:hover {
+            background: rgba(16, 185, 129, 0.25);
+        }
+
+        .error-box {
+            background: var(--error-bg);
+            border: 1px solid var(--error-border);
+            color: var(--error-text);
+        }
+
+        /* =============================================
+           STATS BAR
+           ============================================= */
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 2rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat .value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat .label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-top: 0.15rem;
+        }
+
+        /* =============================================
+           FOOTER
+           ============================================= */
+        .footer {
+            text-align: center;
+            margin-top: 2.5rem;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+
+        .footer a {
+            color: var(--accent-solid);
+            text-decoration: none;
+        }
+
+        .footer .tech-badges {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            padding: 0.25rem 0.6rem;
+            font-size: 0.65rem;
+            font-weight: 600;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 100px;
+            color: var(--text-secondary);
+            letter-spacing: 0.02em;
+        }
+
+        /* =============================================
+           RESPONSIVE
+           ============================================= */
+        @media (max-width: 520px) {
+            .input-group {
+                flex-direction: column;
+            }
+            .btn-shorten {
+                width: 100%;
+                padding: 1rem;
+            }
+            .brand h1 {
+                font-size: 1.75rem;
+            }
+            .card {
+                padding: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+
+        <!-- Branding -->
+        <div class="brand">
+            <div class="brand-icon">🔗</div>
+            <h1>Snip</h1>
+            <p>Shorten URLs instantly. Powered by AWS Serverless.</p>
+        </div>
+
+        <!-- Main Card -->
+        <div class="card">
+            <div class="input-group">
+                <div class="input-wrapper">
+                    <input
+                        type="url"
+                        id="longUrlInput"
+                        placeholder="Paste your long URL here…"
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <span class="icon">🌐</span>
+                </div>
+                <button class="btn-shorten" id="shortenBtn" onclick="shortenUrl()">
+                    <span class="btn-text">Shorten</span>
+                    <span class="spinner"></span>
+                </button>
+            </div>
+
+            <!-- Success Result -->
+            <div class="result-box" id="resultBox">
+                <div class="label">✨ Your short URL</div>
+                <div class="url-row">
+                    <a id="shortUrlLink" href="#" target="_blank" rel="noopener noreferrer"></a>
+                    <button class="btn-copy" id="copyBtn" onclick="copyUrl()">Copy</button>
+                </div>
+            </div>
+
+            <!-- Error Box -->
+            <div class="error-box" id="errorBox"></div>
+
+            <!-- Stats -->
+            <div class="stats">
+                <div class="stat">
+                    <div class="value" id="linksCreated">0</div>
+                    <div class="label">Links Created</div>
+                </div>
+                <div class="stat">
+                    <div class="value">∞</div>
+                    <div class="label">Never Expires</div>
+                </div>
+                <div class="stat">
+                    <div class="value">&lt;50ms</div>
+                    <div class="label">Redirect Speed</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>Built with ☁️ AWS Lambda · API Gateway · DynamoDB · CloudFront</p>
+            <div class="tech-badges">
+                <span class="badge">API Gateway</span>
+                <span class="badge">Lambda</span>
+                <span class="badge">DynamoDB</span>
+                <span class="badge">S3</span>
+                <span class="badge">CloudFront</span>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ============================================
+        // CONFIGURATION
+        // ============================================
+        // REPLACE WITH YOUR API GATEWAY INVOKE URL
+        const API_GATEWAY_URL = 'https://YOUR_API_GATEWAY_URL';
+
+        // Track how many links have been created this session
+        let linksCreated = 0;
+
+        // ============================================
+        // DOM REFERENCES
+        // ============================================
+        const longUrlInput  = document.getElementById('longUrlInput');
+        const shortenBtn    = document.getElementById('shortenBtn');
+        const resultBox     = document.getElementById('resultBox');
+        const shortUrlLink  = document.getElementById('shortUrlLink');
+        const errorBox      = document.getElementById('errorBox');
+        const copyBtn       = document.getElementById('copyBtn');
+
+        // Allow pressing Enter to trigger shorten
+        longUrlInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') shortenUrl();
+        });
+
+        // ============================================
+        // SHORTEN URL
+        // ============================================
+        async function shortenUrl() {
+            const longUrl = longUrlInput.value.trim();
+
+            // Reset previous results
+            resultBox.style.display = 'none';
+            errorBox.style.display  = 'none';
+
+            // Basic validation
+            if (!longUrl) {
+                showError('Please enter a URL to shorten.');
+                return;
+            }
+
+            // Simple URL format check
+            try {
+                new URL(longUrl);
+            } catch {
+                showError('Please enter a valid URL (e.g., https://example.com).');
+                return;
+            }
+
+            // Show loading state
+            shortenBtn.classList.add('loading');
+            shortenBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${API_GATEWAY_URL}/shorten`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ long_url: longUrl }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Something went wrong.');
+                }
+
+                // Display the short URL
+                shortUrlLink.href        = data.short_url;
+                shortUrlLink.textContent = data.short_url;
+                resultBox.style.display  = 'block';
+
+                // Update counter
+                linksCreated++;
+                document.getElementById('linksCreated').textContent = linksCreated;
+
+                // Clear input
+                longUrlInput.value = '';
+
+            } catch (err) {
+                showError(err.message || 'Failed to connect to the server.');
+            } finally {
+                // Remove loading state
+                shortenBtn.classList.remove('loading');
+                shortenBtn.disabled = false;
+            }
+        }
+
+        // ============================================
+        // COPY TO CLIPBOARD
+        // ============================================
+        async function copyUrl() {
+            const url = shortUrlLink.href;
+            try {
+                await navigator.clipboard.writeText(url);
+                copyBtn.textContent = 'Copied!';
+                setTimeout(() => { copyBtn.textContent = 'Copy'; }, 2000);
+            } catch {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = url;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                copyBtn.textContent = 'Copied!';
+                setTimeout(() => { copyBtn.textContent = 'Copy'; }, 2000);
+            }
+        }
+
+        // ============================================
+        // SHOW ERROR MESSAGE
+        // ============================================
+        function showError(message) {
+            errorBox.textContent    = message;
+            errorBox.style.display  = 'block';
+        }
+    </script>
+
+</body>
+</html>
